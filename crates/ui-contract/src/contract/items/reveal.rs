@@ -58,7 +58,7 @@ impl<C: Collection> ItemsHooks<'_, '_, C> {
         let ctx = ui.ctx().clone();
         let (striped, tree) = (comp.items().striped, matches!(layout.nav(), craft_behavior::NavShape::Tree));
         loop {
-            self.aim_reveal(layout, at, view.height());
+            self.aim_reveal(comp, layout, at, view.size());
             let mut in_view = Vec::new();
             layout.visible(ScrollPos { x: self.offset_x, y: self.offset }, view.size(), &mut in_view);
             let source = &*self.source;
@@ -115,16 +115,24 @@ impl<C: Collection> ItemsHooks<'_, '_, C> {
         }
     }
 
-    /// Moves the offset so that row `at` shows wholly in a view `view` high, from the nearer edge, by the layout's
-    /// extents.
-    fn aim_reveal(&mut self, layout: &C::ItemLayout, at: usize, view: f32) {
-        let rect = layout.rect(at, ScrollPos { x: 0.0, y: self.offset });
+    /// Moves the offset so that row `at` shows wholly in a view of `view`, from the nearer edge, by the layout's extents:
+    /// along y, and along x too for rows that run along x (`CollectionProps::overflow`), which are narrower than the view.
+    fn aim_reveal(&mut self, comp: &C, layout: &C::ItemLayout, at: usize, view: Vec2) {
+        let rect = layout.rect(at, ScrollPos { x: self.offset_x, y: self.offset });
         if rect.min.y < 0.0 {
             self.offset += f64::from(rect.min.y);
             self.follows_end = false;
-        } else if rect.max.y > view {
-            self.offset += f64::from(rect.max.y - view);
+        } else if rect.max.y > view.y {
+            self.offset += f64::from(rect.max.y - view.y);
         }
-        self.offset = self.in_range(self.offset, view);
+        self.offset = self.in_range(self.offset, view.y);
+        if comp.items().overflow == craft_behavior::Axis::X {
+            if rect.min.x < 0.0 {
+                self.offset_x += f64::from(rect.min.x);
+            } else if rect.max.x > view.x {
+                self.offset_x += f64::from(rect.max.x - view.x);
+            }
+            self.offset_x = self.offset_x.clamp(0.0, self.max_offset_x(view.x));
+        }
     }
 }

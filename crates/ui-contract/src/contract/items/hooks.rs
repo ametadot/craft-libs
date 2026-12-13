@@ -180,7 +180,7 @@ impl<C: Collection> ShapeHooks<C> for ItemsHooks<'_, '_, C> {
             Some(distance) => Scrolled { y: end.end.unwrap_or(0.0) - distance, ..scrolled },
             None => scrolled,
         });
-        let read = read_scroll(stage, id, bound, (self.scrolls, self.in_view), self.own_wheel);
+        let read = read_scroll(stage, id, bound, (self.scrolls, self.in_view), self.own_wheel, self.overflow);
         (self.offset, self.offset_x, self.anchor) = (read.offset.y, read.offset.x, read.anchor);
         (self.offset_at_read, self.offset_x_at_read, self.anchor_at_read) = (read.at_read.y, read.at_read.x, read.anchor);
         // A bound distance from the end follows the end at 0; otherwise the end is followed until the user leaves it.
@@ -1178,8 +1178,11 @@ fn register_wheel(core: &CxCore<'_>, sense: Sense, rows: &RowsWheel) {
         // The wheel over the header scrolls the rows (Shift sideways).
         let view = rows.rows;
         let (vertical, horizontal) = (rows.overflow == Axis::Y, rows.content.x > view.width());
-        let max = Vec2::new((rows.content.x - view.width()).max(0.0), rows.max_y as f32);
-        let offset = Vec2::new(rows.offset.x as f32, rows.offset.y as f32);
+        let mut max = Vec2::new((rows.content.x - view.width()).max(0.0), rows.max_y as f32);
+        let mut offset = Vec2::new(rows.offset.x as f32, rows.offset.y as f32);
+        if rows.overflow == Axis::X {
+            (max.y, offset.y) = (max.x, offset.x);
+        }
         wheel::register(
             &core.ctx,
             WheelTaker::new(core.id, core.rect)
@@ -1482,7 +1485,14 @@ struct ReadScroll {
 /// sits in a view's body (a canvas's node graph), where the view pans what it shows and the body it paints at its own
 /// origin (wires, captions) could not follow an offset. A collection whose rows do not scroll, or that sits in a view's
 /// body, stays at the origin; the wheel share is still taken while the rows scroll.
-fn read_scroll(stage: &mut MemoryStage, id: Id, bound: Option<Scrolled>, (scrolls, in_view): (bool, bool), own_wheel: bool) -> ReadScroll {
+fn read_scroll(
+    stage: &mut MemoryStage,
+    id: Id,
+    bound: Option<Scrolled>,
+    (scrolls, in_view): (bool, bool),
+    own_wheel: bool,
+    overflow: Axis,
+) -> ReadScroll {
     let scrolled = match bound {
         Some(bound) => bound,
         None => stage.session::<Scrolled>(sub(id, "scroll")).clone(),
@@ -1503,7 +1513,11 @@ fn read_scroll(stage: &mut MemoryStage, id: Id, bound: Option<Scrolled>, (scroll
         wheel::take(&ctx, id)
     };
     if let Some(share) = taken {
-        read.offset.y -= f64::from(share.scroll.y);
+        if overflow == Axis::X {
+            read.offset.x -= f64::from(share.scroll.y);
+        } else {
+            read.offset.y -= f64::from(share.scroll.y);
+        }
         read.offset.x -= f64::from(share.scroll.x);
         if share.zoom != 1.0
             && let Some(about) = share.at

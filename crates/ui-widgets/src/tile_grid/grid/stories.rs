@@ -2,7 +2,7 @@
 
 use super::{ColumnRule, GridEvent, GridZoom, RatingKeys, TileGrid, TileGridOutput, TileGroup};
 use crate::contract::{Bind, CollectionEvent, MiddleButton, ShowCollection as _, SpaceAction};
-use crate::list::ThumbAspect;
+use crate::list::{ThumbAspect, ThumbSize};
 use crate::primitives::{ContentPainterCx, TextRun};
 use crate::runtime::env::Label;
 use crate::testing::pictures::StoryPictures;
@@ -199,6 +199,12 @@ fn tile_grid_empty(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
 #[story(TileGrid<'static, usize>, covers = [], drive = Drive::Never)]
 fn tile_grid_justified(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
     grid(ui, data, TileGrid::new("Library").justified(), 40, 1.0).into()
+}
+
+/// A strip: one row of photographs at their own widths and one height, which the grid scrolls along x itself.
+#[story(TileGrid<'static, usize>, covers = [], drive = Drive::Never)]
+fn tile_grid_single_row(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
+    grid(ui, data, TileGrid::new("Library").single_row().thumb_size(ThumbSize::Large), 400, 1.0).into()
 }
 
 #[story(TileGrid<'static, usize>, covers = [], drive = Drive::Never)]

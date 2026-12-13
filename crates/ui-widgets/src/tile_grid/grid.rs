@@ -10,8 +10,8 @@ pub(crate) mod stories;
 
 use super::headers::Outline;
 use super::layout::{
-    Around, ArrangeSpacing, GridLayout, HeaderScroll, Slot, TailRow, TileGroup, Tiling, arrange, aspects_of, columns_in, fit_candidates,
-    normalize_columns, slot_at,
+    Around, ArrangeSpacing, GridLayout, HeaderScroll, Slot, TailRow, TileArrangement, TileGroup, Tiling, arrange, aspects_of, columns_in,
+    fit_candidates, normalize_columns, slot_at,
 };
 use super::tile::{AroundPicture, PictureLook};
 use super::{CaptionPlace, CaptionType, CardMark, CardText, PictureEdge, Tile, TileActionPlace, TilePartEvent, TileZoom, ZoomStep};
@@ -29,8 +29,8 @@ use crate::runtime::commands::FireSource;
 use crate::runtime::env::Label;
 use crate::style::{ComponentStyle, Flags, FocusLook, RuleKind, StyleColor, StyleCx};
 use craft_behavior::{
-    ColumnKey, ColumnWidth, DisplayOrder as _, DropOperation, EditEvent, HitLevel, HitPriority, Intent, ItemLayout as _, ItemSource, Metrics, Mixed,
-    NavShape, PartKey, PointerButton, PressPhase, Roving, Selection, Sense,
+    Axis, ColumnKey, ColumnWidth, DisplayOrder as _, DropOperation, EditEvent, HitLevel, HitPriority, Intent, ItemLayout as _, ItemSource, Metrics,
+    Mixed, NavShape, PartKey, PointerButton, PressPhase, Roving, Selection, Sense,
 };
 use craft_keymap::{Chord, Key, Mods};
 use egui::{CornerRadius, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
@@ -299,9 +299,9 @@ const WHEEL_SHARE: f32 = 1.0 / 3.0;
 /// app holds, or one the grid steps itself through a binding (`GridZoom`). A card is the
 /// picture plus what the tile adds around it, whatever the layout. Pictures are `aspect` wide over high; with
 /// `justified` the tiles keep their own aspects (the source's `ItemSource::size_hint` as `SizeHint::Aspect`) and fill
-/// rows. `groups` put headers over runs of tiles; a header stays pinned at the top while its group scrolls, unless
-/// `header_scroll` has the headers scroll with their tiles. The grid
-/// decides where every tile's caption goes and whether the cards hold a detail line.
+/// rows; with `single_row` they sit in one row that the grid scrolls along x. `groups` put headers over runs of tiles; a
+/// header stays pinned at the top while its group scrolls, unless `header_scroll` has the headers scroll with their tiles.
+/// The grid decides where every tile's caption goes and whether the cards hold a detail line.
 #[derive(crate::contract::Component, crate::contract::Props)]
 #[component(collection, probe(TileGrid<'static, usize>))]
 pub struct TileGrid<'a, K: Clone + Eq + Hash + Send + Sync + 'static> {
@@ -320,6 +320,8 @@ pub struct TileGrid<'a, K: Clone + Eq + Hash + Send + Sync + 'static> {
     /// Tiles keep their own aspect and fill rows, instead of equal cards.
     #[prop(flag)]
     justified: bool,
+    /// Set by `single_row`: every tile in one row, which the grid scrolls along x.
+    single_row: bool,
     /// How equal cards make their columns; justified tiles ignore this rule.
     #[prop]
     column_rule: ColumnRule,
@@ -538,6 +540,7 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
             selection: None,
             reveal: None,
             justified: false,
+            single_row: false,
             column_rule: Default::default(),
             can_rename_groups: Default::default(),
             can_move_groups: Default::default(),
@@ -582,6 +585,20 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
             events: Vec::new(),
         }
         .label(label)
+    }
+
+    /// Every tile in one row, left to right, at the height of the picture side (the thumbnail side times the zoom) and as
+    /// wide as its own aspect makes it (`ItemSource::size_hint`), so a strip of photographs keeps each one's proportions
+    /// however many there are. The row does not wrap, and the grid scrolls it along x itself, as a tall grid scrolls
+    /// along y: it builds only the tiles in view, the wheel (vertical or horizontal), the arrow keys, Home and End move it,
+    /// and revealing a tile brings it into view. Show it with the width and height the strip is to have, not in a body
+    /// that scrolls. Meant for a flat strip: it lays out no groups or tail rows. Other grids are unchanged.
+    #[must_use]
+    pub fn single_row(mut self) -> Self {
+        self.single_row = true;
+        self.justified = true;
+        self.items = self.items.overflow(Axis::X);
+        self
     }
 
     /// The side of a card's picture at the grid's zoom, from its style in the env of `ui`: the side a host asks its
@@ -712,13 +729,20 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
         let mut spacing = self.arrange_spacing(&style);
         let around = style.around.get(self.caption, self.detail_line);
         // A card never outgrows the grid: in a column narrower than a card the card takes the column.
-        let mut side = self.picture_side(&style, item, around).min(width - 2.0 * spacing.inset - around.size().x).max(1.0);
+        let mut side = self.picture_side(&style, item, around);
+        // A single row does not wrap, so the room's width does not limit it.
+        if !self.single_row {
+            side = side.min(width - 2.0 * spacing.inset - around.size().x).max(1.0);
+        }
         let aspect = self.picture_aspect(item, around);
         let tail_height = self.items.row_height.of(cx);
         let groups = self.shown_groups();
         let rule = if self.justified { ColumnRule::Zoom } else { self.column_rule };
         let arranged = self.justified || !self.groups.is_empty() || !self.tail.is_empty() || rule != ColumnRule::Zoom;
-        let aspects = if arranged { aspects_of(source) } else { Vec::new() };
+        let mut aspects = if arranged { aspects_of(source) } else { Vec::new() };
+        if self.single_row {
+            Self::bound_aspects(&mut aspects, side, around);
+        }
         let mut columns = None;
         let mut fitted = false;
         match rule {
@@ -767,7 +791,9 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
             } else {
                 Tiling::cards(side, aspect)
             };
-            let mut arrangement = arrange(&aspects, &groups, width, tiling, spacing, around);
+            // A row as wide as can be never fills, so no tile starts a second row.
+            let mut arrangement = arrange(&aspects, &groups, if self.single_row { f32::MAX } else { width }, tiling, spacing, around);
+            let width = if self.single_row { Self::row_width(&arrangement, around, spacing, width) } else { width };
             arrangement.add_tail(self.tail.len(), tail_height, width, spacing);
             // A rule has nothing to pin.
             arrangement.header_scroll = if self.group_heads == GroupHeads::Rule { HeaderScroll::WithTiles } else { self.header_scroll };
@@ -787,10 +813,27 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
                 }
                 arrangement.height += by.y;
             }
-            GridLayout::arranged(arrangement, width, around)
+            let layout = GridLayout::arranged(arrangement, width, around);
+            if self.single_row { layout.along_x() } else { layout }
         } else {
             GridLayout::equal(source, width, spacing.inset, style.card(side, aspect, around), spacing.gap)
         }
+    }
+
+    /// Keeps every tile of a single row narrower than half of what a component may measure (`MAX_EXTENT`), which would not
+    /// show at all: a picture more than `MAX_EXTENT / 2` wide over its height (about a hundred to one at a large thumbnail)
+    /// is cut to that width, and a tall sliver to the same ratio the other way. Every real photograph keeps its proportions.
+    fn bound_aspects(aspects: &mut [f32], side: f32, around: Around) {
+        let widest = ((crate::contract::MAX_EXTENT / 2.0 - around.width()) / side.max(1.0)).max(1.0);
+        for aspect in aspects {
+            *aspect = aspect.clamp(widest.recip(), widest);
+        }
+    }
+
+    /// The width of a single row: where its last tile ends and the inset after it, or `room` when that is wider.
+    fn row_width(arrangement: &TileArrangement, around: Around, spacing: ArrangeSpacing, room: f32) -> f32 {
+        let end = arrangement.tiles.iter().filter(|picture| **picture != Rect::NOTHING).map(|picture| picture.max.x).fold(0.0, f32::max);
+        (end + around.end + spacing.inset).max(if room.is_finite() { room } else { 0.0 })
     }
 
     /// The side of a card's picture: the largest tile's (`item`, as the items step measured it) less what a tile adds

@@ -574,7 +574,7 @@ enum Kind {
     /// Equal cards in no group, `inset` from every edge.
     Equal { tiles: EqualTiles, inset: f32 },
     /// An arrangement; each card is its picture and `around`.
-    Arranged { arrangement: Arc<TileArrangement>, rows: Arc<[usize]>, starts: Arc<[usize]>, width: f32, around: Around },
+    Arranged { arrangement: Arc<TileArrangement>, rows: Arc<[usize]>, starts: Arc<[usize]>, width: f32, around: Around, along_x: bool },
 }
 
 impl GridLayout {
@@ -590,7 +590,17 @@ impl GridLayout {
     pub fn arranged(arrangement: TileArrangement, width: f32, around: Around) -> Self {
         let rows = arrangement.outline_rows().into();
         let starts = arrangement.starts.as_slice().into();
-        GridLayout { kind: Kind::Arranged { arrangement: Arc::new(arrangement), rows, starts, width, around } }
+        GridLayout { kind: Kind::Arranged { arrangement: Arc::new(arrangement), rows, starts, width, around, along_x: false } }
+    }
+
+    /// The layout of a single row that scrolls along x: `visible` then names the tiles that cross the view's width too, not
+    /// every tile of the row.
+    #[must_use]
+    pub(super) fn along_x(mut self) -> Self {
+        if let Kind::Arranged { along_x, .. } = &mut self.kind {
+            *along_x = true;
+        }
+        self
     }
 
     /// The arrangement behind the layout, when it is not a plain equal grid.
@@ -677,12 +687,22 @@ impl ItemLayout for GridLayout {
     fn visible(&self, offset: ScrollPos, view: Vec2, out: &mut Vec<usize>) {
         match &self.kind {
             Kind::Equal { tiles, inset } => tiles.visible(shifted(offset, *inset), view, out),
-            Kind::Arranged { arrangement, starts, .. } => {
+            Kind::Arranged { arrangement, starts, around, along_x, .. } => {
                 let top = offset.y as f32;
                 let bottom = top + view.y;
+                let (left, right) = (offset.x as f32, offset.x as f32 + view.x);
                 let mut found: Vec<usize> = Vec::new();
                 for row in &arrangement.rows[arrangement.rows_between(top, bottom)] {
-                    found.extend(row.tiles.clone().map(|tile| outline_position(starts, tile)));
+                    // A row that scrolls along x is in tile order along x: binary search finds the tiles in the view's width.
+                    let pictures = arrangement.tiles.get(row.tiles.clone()).unwrap_or_default();
+                    let tiles = if *along_x {
+                        let before = row.tiles.start + pictures.partition_point(|picture| picture.max.x + around.end < left);
+                        let after = row.tiles.start + pictures.partition_point(|picture| picture.min.x - around.start <= right);
+                        before..after.max(before)
+                    } else {
+                        row.tiles.clone()
+                    };
+                    found.extend(tiles.map(|tile| outline_position(starts, tile)));
                 }
                 let pinned = arrangement.pinned(top).map(|(group, _)| group);
                 let shown = arrangement.headers.iter().enumerate().filter(|(_, header)| header.bottom() >= top && header.top() <= bottom);
