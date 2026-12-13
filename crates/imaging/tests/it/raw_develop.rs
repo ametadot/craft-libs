@@ -272,6 +272,38 @@ fn raw_develop_window_saved_while_shrinking_opens_at_its_minimum() {
 }
 
 #[trial]
+fn hiding_the_strip_releases_space_without_changing_the_selection() {
+    let host = Rc::new(RefCell::new(DialogHost::new()));
+    let mut fixture = fixture(&host, &Rc::new(Cell::new(false)));
+    host.borrow_mut().open(HostedWorkspace::new(RawDevelopWorkspace::new(open(RawTarget::OpenRaw)), Source::new()));
+    fixture.idle(10);
+    let canvas = |f: &Fixture| f.by_role(Role::CANVAS).into_iter().next().expect("preview").rect;
+    let shown = canvas(&fixture);
+    assert!(fixture.by_label("IMG_0001.CR3").is_some());
+    {
+        let mut dialog = host.borrow_mut();
+        let workspace = dialog.get_mut::<Hosted>().expect("open").workspace_mut();
+        assert!(workspace.is_filmstrip_visible());
+        workspace.select(&[0, 1]).expect("two raws");
+        workspace.filmstrip_visible(false);
+    }
+    fixture.idle(6);
+    assert!(fixture.by_label("IMG_0001.CR3").is_none());
+    assert!(fixture.by_label("IMG_0002.CR3").is_none());
+    assert!(canvas(&fixture).width() > shown.width());
+    {
+        let mut dialog = host.borrow_mut();
+        let workspace = dialog.get_mut::<Hosted>().expect("open").workspace_mut();
+        assert_eq!(workspace.selected(), vec![0, 1]);
+        workspace.filmstrip_visible(true);
+    }
+    fixture.idle(6);
+    assert_eq!(canvas(&fixture), shown);
+    assert!(fixture.by_label("IMG_0002.CR3").is_some());
+    assert_eq!(host.borrow_mut().get_mut::<Hosted>().expect("open").workspace().selected(), vec![0, 1]);
+}
+
+#[trial]
 fn raw_develop_switches_raws_and_finishes_with_each_footer_button() {
     let host = Rc::new(RefCell::new(DialogHost::new()));
     let rerun = Rc::new(Cell::new(false));

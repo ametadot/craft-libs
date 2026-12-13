@@ -427,6 +427,7 @@ pub struct RawDevelopWorkspace {
     demosaic: Option<Demosaic>,
     history: EditHistory<Develop>,
     filmstrip: Vec<RawFilmItem>,
+    filmstrip_visible: bool,
     current: usize,
     /// The filmstrip raws selected beside the current one, which always stays among them.
     selected: Selection<usize>,
@@ -525,6 +526,7 @@ impl RawDevelopWorkspace {
             original: open.original,
             demosaic: open.demosaic,
             filmstrip: open.filmstrip,
+            filmstrip_visible: true,
             current: open.current,
             navigation: open.navigation,
             checkerboard: open.checkerboard,
@@ -846,6 +848,16 @@ impl RawDevelopWorkspace {
             .selected_count
             .fill(&[("k", format.integer(selected as u64).as_str()), ("count", format.integer(self.filmstrip.len() as u64).as_str())]);
         announce(ctx, text, Politeness::Polite);
+    }
+
+    /// Show or hide the strip without changing grid view, selection or edits.
+    pub fn filmstrip_visible(&mut self, visible: bool) {
+        self.filmstrip_visible = visible;
+    }
+
+    /// Whether a multi-photo session should show its strip.
+    pub fn is_filmstrip_visible(&self) -> bool {
+        self.filmstrip_visible
     }
 
     /// Sets the picture of filmstrip tile `index` and whether the raw is edited.
@@ -1393,13 +1405,14 @@ impl FullWindowWorkspace for RawDevelopWorkspace {
                 let navigation = w.navigation;
                 let checkerboard = w.checkerboard;
                 let tool = w.tool;
-                let show_strip = w.filmstrip.len() > 1;
+                let multiple = w.filmstrip.len() > 1;
+                let show_strip = multiple && w.filmstrip_visible;
                 let items = w.filmstrip.clone();
                 let browse = RefCell::new(w.browse.clone().unwrap_or_default());
                 let order = browse.borrow().order(&items);
                 let (vertical, grid_on) = {
                     let browse = browse.borrow();
-                    (browse.orientation == StripOrientation::Vertical, show_strip && browse.grid)
+                    (browse.orientation == StripOrientation::Vertical, multiple && browse.grid)
                 };
                 let marks_on = w.target == RawTarget::OpenRaw && !items.is_empty();
                 let offers_save = !w.save_formats.is_empty();
@@ -1465,7 +1478,7 @@ impl FullWindowWorkspace for RawDevelopWorkspace {
                                 bar.show(ui);
                                 ToggleButton::command(RawDevelopCommands::ShowBefore).size(ControlSize::Sm).show(ui);
                             });
-                            if show_strip && browse.borrow().filter_bar {
+                            if multiple && browse.borrow().filter_bar {
                                 let mut held = browse.borrow_mut();
                                 grid::filter_row(ui, &words, &items, &mut held.filter);
                             }
