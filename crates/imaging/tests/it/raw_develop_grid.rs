@@ -191,3 +191,14 @@ fn order_and_filter_rules() {
     let dated = RawFilter { date: Some("2026-05-01".into()), ..RawFilter::default() };
     assert!(dated.shows(&items[2]) && !dated.shows(&items[0]), "the Date filter matches the day");
 }
+
+#[trial]
+fn names_sort_by_number_value_and_rejected_photos_rank_below_unrated() {
+    let mut items: Vec<RawFilmItem> = ["IMG_10.NEF", "IMG_2.NEF", "img_1.NEF"].into_iter().map(RawFilmItem::new).collect();
+    let mut browse = RawBrowse { sort: RawSortBy::FileName, ..RawBrowse::default() };
+    assert_eq!(browse.order(&items), vec![2, 1, 0], "2 comes before 10, whatever the case");
+    items[2].rejected = true;
+    items[0].rating = 1;
+    browse.sort = RawSortBy::Rating;
+    assert_eq!(browse.order(&items), vec![2, 1, 0], "rejected, then unrated, then one star");
+}

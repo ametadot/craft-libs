@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 
 use craft_behavior::IconId;
+use craft_docpath::names::natural_cmp;
 use craft_theme::{LabelColor, Srgba};
 use craft_ui::buttons::ToggleButton;
 use craft_ui::choice::{Checkbox, Rating};
@@ -136,7 +137,7 @@ pub enum RawSortBy {
     Added,
     /// When each was taken.
     CaptureDate,
-    /// The file name.
+    /// The file name, runs of digits compared by value and case ignored.
     FileName,
     /// The file's extension, then its name.
     FileType,
@@ -144,7 +145,7 @@ pub enum RawSortBy {
     PixelDimensions,
     /// Width over height.
     AspectRatio,
-    /// The stars.
+    /// The stars; a rejected photo ranks below an unrated one.
     Rating,
     /// The colour label, in menu order; unlabelled last.
     Label,
@@ -204,11 +205,11 @@ impl RawSortBy {
         match self {
             RawSortBy::Added => Ordering::Equal,
             RawSortBy::CaptureDate => known(a.meta.captured.as_deref(), b.meta.captured.as_deref()),
-            RawSortBy::FileName => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            RawSortBy::FileType => extension(&a.name).cmp(&extension(&b.name)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            RawSortBy::FileName => natural_cmp(&a.name, &b.name),
+            RawSortBy::FileType => extension(&a.name).cmp(&extension(&b.name)).then_with(|| natural_cmp(&a.name, &b.name)),
             RawSortBy::PixelDimensions => known(area(a), area(b)),
             RawSortBy::AspectRatio => known(aspect(a), aspect(b)),
-            RawSortBy::Rating => a.rating.cmp(&b.rating),
+            RawSortBy::Rating => rating_rank(a).cmp(&rating_rank(b)),
             RawSortBy::Label => known(a.label, b.label),
             RawSortBy::Aperture => known(a.meta.aperture, b.meta.aperture),
             RawSortBy::FocalLength => known(a.meta.focal_length, b.meta.focal_length),
@@ -234,6 +235,11 @@ impl RawSortBy {
             RawSortBy::Iso => words.sort_iso.clone(),
         }
     }
+}
+
+/// A photo's place in the rating sort: rejected, then unrated, then one to five stars.
+fn rating_rank(item: &RawFilmItem) -> u8 {
+    if item.rejected { 0 } else { item.rating.saturating_add(1) }
 }
 
 /// The file type of `name`: its extension, lower case; empty without one.
