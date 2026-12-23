@@ -88,6 +88,33 @@ fn g_turns_the_grid_view_on_in_place_of_the_preview_and_it_stays_on_for_the_next
 }
 
 #[trial]
+fn a_drag_from_empty_space_in_the_grid_selects_the_tiles_it_sweeps() {
+    let (host, mut fixture) = opened();
+    set(&host, &mut fixture, "browse", json!({"grid": true}));
+    // The strip stays beside the grid, so the grid's tile is the right-most one of its name.
+    let tile = |fixture: &Fixture, name: &str| {
+        let tree = fixture.tree();
+        let tiles = fixture.by_role(Role::LIST_ITEM).into_iter();
+        tiles
+            .filter(|target| tree.name_of(target.node).is_some_and(|text| text.starts_with(name)))
+            .max_by(|a, b| a.rect.min.x.total_cmp(&b.rect.min.x))
+            .expect("a grid tile")
+            .rect
+    };
+    let (first, second, third) = (tile(&fixture, "b.CR3"), tile(&fixture, "a.NEF"), tile(&fixture, "c.CR3"));
+    assert_eq!(fields(&host)["photos"][1]["selected"], json!(false));
+    assert_eq!(fields(&host)["photos"][2]["selected"], json!(false));
+    // From the empty space just outside the first tile's corner to far enough to reach the other two.
+    let from = first.left_top() - egui::Vec2::splat(2.0);
+    let to = second.center().max(third.center());
+    fixture.drag_at(from, to - from).idle(4);
+    let photos = fields(&host)["photos"].clone();
+    assert_eq!(photos[1]["selected"], json!(true));
+    assert_eq!(photos[2]["selected"], json!(true));
+    assert_eq!(photos[0]["shown"], json!(true), "the shown raw does not change");
+}
+
+#[trial]
 fn sort_by_offers_only_what_there_is_data_for_and_orders_the_strip() {
     let (host, mut fixture) = opened();
     let sorts = fields(&host)["browse"]["sorts"].clone();

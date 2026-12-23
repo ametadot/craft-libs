@@ -553,7 +553,8 @@ pub(crate) struct GridOutput {
 
 /// The grid view: the raws `order` shows as large tiles with their names, stars and edited dot, and the size slider.
 /// The selection is the filmstrip's: a click shows a raw and selects it alone, Shift-click selects the range from the
-/// shown raw, Cmd/Ctrl-click adds a raw or takes it out, so the grid shows the photos the marks act on.
+/// shown raw, Cmd/Ctrl-click adds a raw or takes it out, and a drag from empty space selects the tiles it sweeps, so
+/// the grid shows the photos the marks act on.
 pub(crate) fn grid_view(
     ui: &mut Ui,
     items: &[RawFilmItem],
@@ -572,6 +573,7 @@ pub(crate) fn grid_view(
         let grid = TileGrid::<usize>::new(words.grid_view.clone())
             .zoom(GridZoom::Bound(Bind::bound(&mut size), GRID_ZOOM))
             .select(SelectMode::Multi)
+            .marquee(true)
             .picks_beside_current(true)
             .current(Some(current))
             .activate(craft_ui::contract::ActivateOn::Click)
