@@ -4,12 +4,14 @@
 
 use std::cmp::Ordering;
 
-use craft_behavior::IconId;
+use craft_behavior::{IconId, SelectionChange};
 use craft_docpath::names::natural_cmp;
 use craft_theme::{LabelColor, Srgba};
 use craft_ui::buttons::ToggleButton;
 use craft_ui::choice::{Checkbox, Rating};
-use craft_ui::contract::{Bind, CollectionEvent, Entry, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing};
+use craft_ui::contract::{
+    Bind, CollectionEvent, Entry, LeadSource, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing,
+};
 use craft_ui::display::Text;
 use craft_ui::layout_components::{Row, Stack};
 use craft_ui::pickers::Select;
@@ -569,7 +571,8 @@ pub(crate) struct GridOutput {
 
 /// The grid view: the raws `order` shows as large tiles with their names, stars and edited dot, and the size slider.
 /// The selection is the filmstrip's: a click shows a raw and selects it alone, Shift-click selects the range from the
-/// shown raw, Cmd/Ctrl-click adds a raw or takes it out, so the grid shows the photos the marks act on.
+/// shown raw, Cmd/Ctrl-click adds a raw or takes it out, and a drag from empty space selects the tiles it sweeps, so
+/// the grid shows the photos the marks act on. Tiles swept without the shown raw's leave it out of the selection.
 pub(crate) fn grid_view(ui: &mut Ui, items: &[RawFilmItem], order: &[usize], picks: GridPicks<'_>, browse: &mut RawBrowse) -> GridOutput {
     let GridPicks { current, selection, apart } = picks;
     let words = Env::of(ui).words::<RawDevelopWords>();
@@ -582,6 +585,7 @@ pub(crate) fn grid_view(ui: &mut Ui, items: &[RawFilmItem], order: &[usize], pic
         let grid = TileGrid::<usize>::new(words.grid_view.clone())
             .zoom(GridZoom::Bound(Bind::bound(&mut size), GRID_ZOOM))
             .select(SelectMode::Multi)
+            .marquee(true)
             .picks_beside_current(true)
             .current(Some(current))
             .activate(craft_ui::contract::ActivateOn::Click)
@@ -591,10 +595,17 @@ pub(crate) fn grid_view(ui: &mut Ui, items: &[RawFilmItem], order: &[usize], pic
         let held = craft_ui::runtime::pointer::mods(ui.ctx());
         let modified = held.shift || held.cmd;
         for event in grid.response.events {
-            if let CollectionEvent::Activate(key) = event
-                && !modified
-            {
-                out.picked = Some(key);
+            match event {
+                CollectionEvent::Activate(key) if !modified => out.picked = Some(key),
+                // A drag from empty space selects the tiles it sweeps and no other (the grid reports a set of tiles
+                // without modifiers only for it: a plain click clears the picks beside the shown raw). Tiles swept
+                // without the shown raw's leave it out of the selection, so a mark meant for them does not reach it.
+                CollectionEvent::Selection { change: SelectionChange::Set(swept), by: LeadSource::Pointer, mods }
+                    if !(mods.shift || mods.cmd || mods.ctrl || mods.alt) && !swept.contains(&current) =>
+                {
+                    *apart = true;
+                }
+                _ => {}
             }
         }
         selection.items.retain(|index| *index < items.len());
