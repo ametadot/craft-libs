@@ -35,9 +35,9 @@ pub mod dialog {
         FullWindowDialog, FullWindowDialogStyle, FullWindowWorkspace, HostedWorkspace, OWN_WINDOW_MIN_SIZE, WorkspaceCx, WorkspacePass,
     };
     pub use crate::canvas::full_window_parts::{
-        FullWindowCanvas, FullWindowCanvasOutput, FullWindowSide, FullWindowSideOutput, FullWindowSideStyle, FullWindowStatus,
-        FullWindowStatusOutput, FullWindowTitle, FullWindowTitleOutput, FullWindowView, FullWindowZoomBar, FullWindowZoomBarOutput, RasterOverlay,
-        SideFooter,
+        FullWindowCanvas, FullWindowCanvasOutput, FullWindowSide, FullWindowSideEdge, FullWindowSideEdgeStyle, FullWindowSideOutput,
+        FullWindowSideStyle, FullWindowStatus, FullWindowStatusOutput, FullWindowTitle, FullWindowTitleOutput, FullWindowView, FullWindowZoomBar,
+        FullWindowZoomBarOutput, RasterOverlay, SideFooter,
     };
     pub use craft_ui_panels::dialog::*;
 }

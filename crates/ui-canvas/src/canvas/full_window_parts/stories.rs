@@ -1,15 +1,19 @@
 //! Stories of the full-window parts.
 
-use super::{FullWindowCanvas, FullWindowSide, FullWindowStatus, FullWindowTitle, FullWindowView, FullWindowZoomBar, RasterOverlay};
+use super::side_edge::EDGE;
+use super::{
+    FullWindowCanvas, FullWindowSide, FullWindowSideEdge, FullWindowStatus, FullWindowTitle, FullWindowView, FullWindowZoomBar, RasterOverlay,
+};
 use crate::canvas::{PixelRect, RasterSource};
-use crate::contract::{Show as _, ShowContainer as _};
+use crate::contract::{Bind, Show as _, ShowContainer as _, Validity};
 use crate::display::Text;
 use crate::layout_components::Stack;
 use crate::primitives::{Checker, Revision};
+use crate::runtime::env::Message;
 use crate::runtime::pending::Pending;
-use crate::testing::{Drive, StoryData, StoryOutput, story};
-use craft_behavior::PixelSize;
-use egui::{Color32, ColorImage, Ui};
+use crate::testing::{Drive, Grip, StoryData, StoryOutput, story};
+use craft_behavior::{Mixed, PixelSize};
+use egui::{Color32, ColorImage, Rect, Ui, Vec2};
 
 /// The story image's size in pixels.
 const IMAGE: PixelSize = PixelSize::new(320, 200);
@@ -64,6 +68,34 @@ fn side_headerless(ui: &mut Ui, _: &mut StoryData) -> StoryOutput {
         })
         .output
         .into()
+}
+
+/// The edge of a column about 300 points wide in a dialog of 1000 points, which reaches past the story's room.
+fn resize(ui: &mut Ui, width: Bind<'_, f32>) -> StoryOutput {
+    let at = Rect::from_min_size(ui.available_rect_before_wrap().min, Vec2::new(8.0, 200.0));
+    let dialog = Rect::from_min_size(at.min - Vec2::new(700.0, 0.0), Vec2::new(1000.0, 200.0));
+    let shown = FullWindowSideEdge::new("Resize Properties", width, dialog).show_at(ui, at);
+    ui.advance_cursor_after_rect(at);
+    shown.into()
+}
+
+#[story(FullWindowSideEdge<'static>, covers = [Default], drive = Drive::Drag(Grip::new(EDGE)))]
+fn side_edge(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
+    let (width, width_at) = data.value_at("width", 300.0_f32);
+    resize(ui, width_at.bind(width))
+}
+
+#[story(FullWindowSideEdge<'static>, covers = [Mixed], drive = Drive::Never)]
+fn side_widths_that_differ(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
+    let (width, width_at) = data.value_at("width", Mixed::<f32>::Mixed);
+    resize(ui, width_at.bind_mixed(width))
+}
+
+#[story(FullWindowSideEdge<'static>, covers = [Invalid], drive = Drive::Never)]
+fn a_side_too_wide(ui: &mut Ui, data: &mut StoryData) -> StoryOutput {
+    let (width, width_at) = data.value_at("width", 5000.0_f32);
+    let fits = |width: &f32| if *width > 1000.0 { Validity::Refuse(Message::new("The column is too wide")) } else { Validity::Ok };
+    resize(ui, width_at.bind(width).check(fits))
 }
 
 /// The preview states the zoom bar shows: nothing, a render of unknown length, a render partly done.

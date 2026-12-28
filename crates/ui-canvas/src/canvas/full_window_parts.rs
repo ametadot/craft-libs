@@ -3,6 +3,7 @@
 
 pub(crate) mod canvas;
 pub(crate) mod side;
+pub(crate) mod side_edge;
 pub(crate) mod status;
 #[cfg(feature = "suite")]
 pub(crate) mod stories;
@@ -12,6 +13,7 @@ pub(crate) mod zoom_bar;
 
 pub use canvas::{FullWindowCanvas, FullWindowCanvasOutput, RasterOverlay};
 pub use side::{FullWindowSide, FullWindowSideOutput, FullWindowSideStyle, SideFooter};
+pub use side_edge::{FullWindowSideEdge, FullWindowSideEdgeStyle};
 pub use status::{FullWindowStatus, FullWindowStatusOutput};
 pub use title::{FullWindowTitle, FullWindowTitleOutput};
 pub use view::FullWindowView;

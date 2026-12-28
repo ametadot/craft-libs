@@ -4,6 +4,12 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-imaging, craft-ui-canvas: RAW Develop's settings pane can be made wider
+
+- The edge between the preview and the settings is dragged, or moved with the arrow keys, up to half of the window. The
+  width is remembered; a double click goes back to the width of the content.
+- New `FullWindowSideEdge` and `FullWindowSide::width_at_least` do this for any full-window workspace.
+
 ### craft-automation, craft-control, craft-ipc, craft-agent: a closed connection ends while a child process runs
 
 - On Windows, a child process that an app started while a local connection was open got a copy of its socket and kept

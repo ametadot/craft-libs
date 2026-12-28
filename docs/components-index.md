@@ -148,6 +148,7 @@ Grouped by gallery level, then shape, then name.
 |---|---|---|---|
 | `BarItems` | Leaf | `craft_ui_widgets::bars::items` | A strip of command items |
 | `FlyoutButton` | Leaf | `craft_ui_panels::rails::flyout` | One rail button that may stand for a group of tools |
+| `FullWindowSideEdge` | Leaf | `craft_ui_canvas::canvas::full_window_parts::side_edge` | The inner edge of the one side column of a full-window dialog, which resizes the column |
 | `GroupGrip` | Leaf | `craft_ui_panels::docking::group` | The handle a group is dragged by: an unmarked band over the empty room of the group's header |
 | `PreviewPane` | Leaf | `craft_ui_patterns::patterns::form_dialogs::preview` | A picture in a well, over a checkerboard where it is transparent |
 | `Splitter` | Leaf | `craft_ui_panels::docking::splitter` | A line between two panes, as thick across as the pointer's grab distance |

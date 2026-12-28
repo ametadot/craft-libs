@@ -42,8 +42,8 @@ use craft_ui::buttons::ToggleButton;
 use craft_ui::canvas::{NavigationOptions, PixelRect, RasterSource, ViewCommands, ZoomTool};
 use craft_ui::contract::{Bind, Pattern, Politeness, Props as _, Remember as _, Scroll, Show as _, ShowContainer as _, announce};
 use craft_ui::dialog::{
-    DialogResult, FieldRefusal, FullWindowCanvas, FullWindowDialog, FullWindowSide, FullWindowStatus, FullWindowTitle, FullWindowView,
-    FullWindowWorkspace, FullWindowZoomBar, WorkspaceCx, WorkspacePass, serde_fields, set_serde_field,
+    DialogResult, FieldRefusal, FullWindowCanvas, FullWindowDialog, FullWindowSide, FullWindowSideEdge, FullWindowStatus, FullWindowTitle,
+    FullWindowView, FullWindowWorkspace, FullWindowZoomBar, WorkspaceCx, WorkspacePass, serde_fields, set_serde_field,
 };
 use craft_ui::display::Text;
 use craft_ui::layout_components::{Row, Stack};
@@ -80,6 +80,9 @@ use grid::Mark;
 const SCOPE_KEY: SaveKey = SaveKey::new("craft_imaging.raw_develop.scope");
 /// The saved slot of how the raws are browsed (grid view, sort, filmstrip orientation and what its tiles show).
 const BROWSE_KEY: SaveKey = SaveKey::new("craft_imaging.raw_develop.browse");
+
+/// The saved slot of the settings pane's width in points; 0 for the width of its content.
+const PANE_KEY: SaveKey = SaveKey::new("craft_imaging.raw_develop.pane_width");
 
 /// The saved slot of the settings Apply Previous Settings applies: those of the raw last opened or finished with Done.
 const PREVIOUS_KEY: SaveKey = SaveKey::new("craft_imaging.raw_develop.previous");
@@ -1229,7 +1232,16 @@ impl FullWindowWorkspace for RawDevelopWorkspace {
                 let (before, floating_now) = (w.shows_before(), w.floating);
                 let (at, has_selection) = (w.hover, source.has_selection());
                 let (offers_save, save_on, progress) = (!w.save_formats.is_empty(), w.save_enabled(RawDevelopCommands::SaveImages), w.save_progress);
-                FullWindowSide::new(words.settings.clone()).headerless().unscrolled().fill_rest().show(ui, |ui, _| {
+                let dialog = ctx.content_rect();
+                let kept = FullWindowSideEdge::held(saved_value(&ctx, &PANE_KEY), dialog);
+                let mut width = kept;
+                FullWindowSideEdge::new(words.resize_settings.clone(), Bind::bound(&mut width), dialog).show_on_rule(ui);
+                if width != kept {
+                    // The next pass lays the pane out at the new width: its measuring run and its real one then agree.
+                    set_saved_value(&ctx, &PANE_KEY, width);
+                    ctx.request_repaint();
+                }
+                FullWindowSide::new(words.settings.clone()).width_at_least(kept).headerless().unscrolled().fill_rest().show(ui, |ui, _| {
                     Row::new().show(ui, |ui, _| {
                         if offers_save && save_images::save_button(ui, &save_words, save_on) {
                             actions.borrow_mut().push(Action::Save(RawDevelopCommands::SaveImages));

@@ -147,6 +147,14 @@ impl FullWindowSide {
         self
     }
 
+    /// At least `points` wide, or as its content when that is wider: a column the user resizes
+    /// ([`FullWindowSideEdge`](crate::dialog::FullWindowSideEdge)).
+    #[must_use]
+    pub fn width_at_least(mut self, points: f32) -> Self {
+        self.props = self.props.least_points(points);
+        self
+    }
+
     /// A column whose body does not scroll: a pane that bounds itself.
     #[must_use]
     pub fn unscrolled(mut self) -> Self {

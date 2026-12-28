@@ -24,6 +24,8 @@ craft_ui::words! {
         before: "rawDevelop.before" = "Before";
         /// The accessible name of the side column.
         settings: "rawDevelop.settings" = "Settings";
+        /// The accessible name of the side column's edge, which resizes it.
+        resize_settings: "rawDevelop.resizeSettings" = "Resize Settings";
         /// The history step of Auto and the Auto button.
         auto: "rawDevelop.auto" = "Auto";
         /// The history step of Load Settings.
